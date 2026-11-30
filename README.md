@@ -19,3 +19,9 @@ Sitio 100% estático, sin build ni dependencias.
 - **Cookies:** Google Analytics no se carga hasta que la persona pulsa "Aceptar" en el aviso. Si rechaza, o su navegador envía Global Privacy Control, no se contacta a Google. Se desactivan las señales de publicidad. La elección se guarda un año y vale para los 4 subdominios; hay un enlace "Cookies" para cambiarla.
 - **Eventos propios:** `window.mieTrack(nombre, parametros)` (solo envía si hubo consentimiento). Los juegos de Verbos registran `game_start` y `game_end` (juego, idioma, contenido, equipos, tiempos).
 - **Informes:** el nombre de host (inicio, libros, cuadernos, verbos) permite separar los sitios dentro de la misma propiedad.
+
+## Actividades (asignaciones por grado)
+
+`mieducacion.es/actividades/` — asignaciones de inglés y francés para hacer en el cuaderno, por grado y tema (P1 y P2). Cada actividad tiene su enlace; en «Compartir (docente)» se puede poner fecha de entrega y enviar por WhatsApp.
+
+La carpeta `actividades/` es **generada**: no editar a mano. Los datos y el generador están fuera de este repositorio (carpeta `herramientas/actividades/` del proyecto) porque incluyen las respuestas.
