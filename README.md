@@ -28,4 +28,4 @@ La carpeta `actividades/` es **generada**: no editar a mano. Los datos y el gene
 
 ## Practica (vocabulario interactivo)
 
-`mieducacion.es/practica/` — 14 temas en inglés y francés con cinco pasos (descubre, une arrastrando, escucha, arma la palabra, escribe), estrellas y avance guardado en el aparato. Enlace directo por tema: `/practica/#/en/familia`. El código (`index.html`, `app.js`, `estilo.css`) se edita aquí; `data.js` y `audio/` se generan desde la carpeta `herramientas/practica/` del proyecto.
+`mieducacion.es/practica/` — 14 temas en inglés y francés con seis pasos (descubre, une arrastrando, escucha, arma la palabra, escribe, frases) y las expresiones comunes de cada tema, estrellas y avance guardado en el aparato. Enlace directo por tema: `/practica/#/en/familia`. El código (`index.html`, `app.js`, `estilo.css`) se edita aquí; `data.js` y `audio/` se generan desde la carpeta `herramientas/practica/` del proyecto.

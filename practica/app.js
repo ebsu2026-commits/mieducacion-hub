@@ -12,6 +12,7 @@
     { id: "escucha", ico: "🎧", nombre: "Escucha", desc: "Oye la palabra y toca el dibujo correcto." },
     { id: "arma", ico: "🔤", nombre: "Arma la palabra", desc: "Ordena las letras para escribirla." },
     { id: "escribe", ico: "✍️", nombre: "Escribe", desc: "El reto: escríbela tú solo." },
+    { id: "frases", ico: "💬", nombre: "Frases", desc: "Arma expresiones comunes del tema." },
   ];
   var turno = 0; // cambia al salir de una pantalla: anula los temporizadores pendientes
 
@@ -54,12 +55,26 @@
     return d;
   }
   var voz = null;
-  function decir(p, lang) {
+  function decir(p, lang, despues) {
     try {
-      if (voz) voz.pause();
+      if (voz) { voz.onended = null; voz.pause(); }
       voz = new Audio("audio/" + p.a[lang]);
+      if (despues) voz.onended = despues;
       voz.play().catch(function () { /* el navegador puede exigir un toque antes */ });
     } catch (e) { /* el audio es opcional */ }
+  }
+  // una expresión (p.o) con su traducción y botón para oírla
+  function expresion(p, lang) {
+    var fila = el("div", "expresion");
+    var b = boton("🔊", "oir-frase", function () { decir(p.o, lang); });
+    b.setAttribute("aria-label", "Escuchar la frase");
+    var t = el("div"), f = el("b", "", p.o[lang]);
+    f.lang = lang;
+    t.appendChild(f);
+    t.appendChild(el("small", "", p.o.es));
+    fila.appendChild(b);
+    fila.appendChild(t);
+    return fila;
   }
   var ac = null;
   function sonido(bien) {
@@ -158,6 +173,10 @@
       lista.appendChild(a);
     });
     app.appendChild(lista);
+    var det = el("details", "expresiones");
+    det.appendChild(el("summary", "", "💬 Expresiones comunes de este tema"));
+    tema.palabras.forEach(function (p) { det.appendChild(expresion(p, lang)); });
+    app.appendChild(det);
   }
 
   function terminar(lang, tema, paso, n) {
@@ -179,7 +198,8 @@
 
   // ---------------------------------------------------------------- 1. descubre
   function descubre(lang, tema, paso) {
-    var oidas = {}, rejilla = el("div", "tarjetas"), msg = el("p", "mensaje");
+    var oidas = {}, rejilla = el("div", "tarjetas"), msg = el("p", "mensaje"), panel = el("div", "panel-frase");
+    panel.appendChild(el("p", "sub", "Toca un dibujo para ver cómo se usa en una frase."));
     var seguir = boton("Ya las escuché ✓", "btn primario", function () { terminar(lang, tema, paso, 3); });
     seguir.disabled = true;
     function contar() {
@@ -189,7 +209,9 @@
     }
     tema.palabras.forEach(function (p, i) {
       var t = boton("", "tarjeta", function () {
-        decir(p, lang);
+        panel.innerHTML = "";
+        panel.appendChild(expresion(p, lang));
+        decir(p, lang, function () { decir(p.o, lang); });
         t.classList.remove("sonando"); void t.offsetWidth; t.classList.add("sonando", "oida");
         oidas[i] = true; contar();
       });
@@ -201,6 +223,7 @@
     app.appendChild(rejilla);
     app.appendChild(msg);
     var a = el("div", "acciones"); a.appendChild(seguir); app.appendChild(a);
+    app.appendChild(panel);
     contar();
   }
 
@@ -365,7 +388,7 @@
   }
 
   // ---------------------------------------------------------------- 4 y 5. armar / escribir
-  function ronda(lang, tema, paso, preparar) {
+  function ronda(lang, tema, paso, preparar, deFrases) {
     var orden = mezclar(tema.palabras).slice(0, 6), k = 0, errores = 0;
     var zona = el("div", "pregunta");
     app.appendChild(zona);
@@ -377,12 +400,13 @@
     function pintar() {
       var p = orden[k];
       zona.innerHTML = "";
-      zona.appendChild(el("p", "sub", "Palabra " + (k + 1) + " de " + orden.length));
+      zona.appendChild(el("p", "sub", (deFrases ? "Frase " : "Palabra ") + (k + 1) + " de " + orden.length));
       zona.appendChild(dibujo(p));
-      zona.appendChild(el("p", "sub", p.es));
-      zona.appendChild(boton("🔊 Escuchar", "btn oir", function () { decir(p, lang); }));
+      zona.appendChild(el("p", deFrases ? "traduccion" : "sub", deFrases ? p.o.es : p.es));
+      var sonar = function () { decir(deFrases ? p.o : p, lang); };
+      zona.appendChild(boton("🔊 Escuchar", "btn oir", sonar));
       preparar(p, zona, function () { errores++; }, siguiente);
-      decir(p, lang);
+      sonar();
     }
     pintar();
   }
@@ -483,7 +507,50 @@
     });
   }
 
-  var JUEGOS = { descubre: descubre, une: une, escucha: escucha, arma: arma, escribe: escribe };
+  // ---------------------------------------------------------------- 6. frases: ordenar las palabras
+  function frases(lang, tema, paso) {
+    ronda(lang, tema, paso, function (p, zona, fallo, siguiente) {
+      var texto = p.o[lang], fin = (texto.match(/\s?[.?!]$/) || [""])[0];
+      var correctas = texto.slice(0, texto.length - fin.length).split(" ");
+      var linea = el("div", "linea"), banco = el("div", "letras"), msg = el("p", "mensaje"), hecho = false;
+      var comprobar = boton("Comprobar ✓", "btn primario", revisar);
+      linea.setAttribute("aria-label", "Tu frase");
+      function actualizar() { comprobar.disabled = hecho || linea.querySelectorAll(".ficha").length !== correctas.length; }
+      mezclar(correctas).forEach(function (palabra) {
+        var f = boton(palabra, "ficha", function () {
+          if (hecho) return;
+          (f.parentNode === banco ? linea.insertBefore(f, punto) : banco.appendChild(f));
+          msg.textContent = "";
+          Array.prototype.forEach.call(linea.querySelectorAll(".ficha"), function (x) { x.classList.remove("mal"); });
+          f.classList.remove("mal");
+          actualizar();
+        });
+        f.lang = lang;
+        banco.appendChild(f);
+      });
+      var punto = el("span", "fijo", fin.trim());
+      linea.appendChild(punto);
+      function revisar() {
+        var puestas = Array.prototype.slice.call(linea.querySelectorAll(".ficha"));
+        var mal = puestas.filter(function (f, i) { return f.textContent !== correctas[i]; });
+        if (!mal.length) {
+          hecho = true; actualizar(); sonido(true);
+          msg.className = "mensaje bien"; msg.textContent = "✓ " + texto;
+          decir(p.o, lang);
+          luego(2600, siguiente);
+          return;
+        }
+        fallo(); sonido(false);
+        mal.forEach(function (f) { f.classList.add("mal"); });
+        msg.className = "mensaje mal"; msg.textContent = "Casi. Las palabras en rojo van en otro orden.";
+      }
+      [el("p", "sub", "Toca las palabras en orden."), linea, msg, banco].forEach(function (n) { zona.appendChild(n); });
+      var a = el("div", "acciones"); a.appendChild(comprobar); zona.appendChild(a);
+      actualizar();
+    }, true);
+  }
+
+  var JUEGOS = { descubre: descubre, une: une, escucha: escucha, arma: arma, escribe: escribe, frases: frases };
 
   // ---------------------------------------------------------------- direcciones
   function mostrar() {
