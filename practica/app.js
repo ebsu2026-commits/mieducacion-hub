@@ -1,0 +1,509 @@
+/* Practica — vocabulario de inglés y francés paso a paso: descubrir, unir, escuchar, armar y escribir.
+   Direcciones:  #/en  ·  #/en/familia  ·  #/en/familia/une      El avance se guarda en localStorage. */
+(function () {
+  "use strict";
+  var TEMAS = window.TEMAS || [];
+  var app = document.getElementById("app");
+  var CLAVE = "mie-practica-v1";
+  var IDIOMAS = { en: "Inglés", fr: "Francés" };
+  var PASOS = [
+    { id: "descubre", ico: "👂", nombre: "Descubre", desc: "Toca cada dibujo y escucha cómo se dice." },
+    { id: "une", ico: "🧲", nombre: "Une", desc: "Arrastra cada palabra a su dibujo y comprueba." },
+    { id: "escucha", ico: "🎧", nombre: "Escucha", desc: "Oye la palabra y toca el dibujo correcto." },
+    { id: "arma", ico: "🔤", nombre: "Arma la palabra", desc: "Ordena las letras para escribirla." },
+    { id: "escribe", ico: "✍️", nombre: "Escribe", desc: "El reto: escríbela tú solo." },
+  ];
+  var turno = 0; // cambia al salir de una pantalla: anula los temporizadores pendientes
+
+  // ---------------------------------------------------------------- utilidades
+  function el(tag, cls, texto) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (texto != null) e.textContent = texto;
+    return e;
+  }
+  function boton(texto, cls, fn) {
+    var b = el("button", cls || "btn", texto);
+    b.type = "button";
+    if (fn) b.addEventListener("click", fn);
+    return b;
+  }
+  function enlace(texto, href, cls) {
+    var a = el("a", cls, texto);
+    a.href = href;
+    return a;
+  }
+  function mezclar(lista) {
+    var a = lista.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1)), t = a[i];
+      a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+  function luego(ms, fn) {
+    var mio = turno;
+    setTimeout(function () { if (mio === turno) fn(); }, ms);
+  }
+  function dibujo(p) {
+    var d = el("span", "dibujo");
+    if (p.d.charAt(0) === "#") { d.className += " color"; d.style.setProperty("--c", p.d); }
+    else if (/^\d+$/.test(p.d)) { d.className += " numero"; d.textContent = p.d; }
+    else d.textContent = p.d;
+    d.setAttribute("aria-hidden", "true");
+    return d;
+  }
+  var voz = null;
+  function decir(p, lang) {
+    try {
+      if (voz) voz.pause();
+      voz = new Audio("audio/" + p.a[lang]);
+      voz.play().catch(function () { /* el navegador puede exigir un toque antes */ });
+    } catch (e) { /* el audio es opcional */ }
+  }
+  var ac = null;
+  function sonido(bien) {
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      var o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+      o.frequency.setValueAtTime(bien ? 660 : 200, t);
+      if (bien) o.frequency.setValueAtTime(990, t + 0.1);
+      g.gain.setValueAtTime(0.12, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + 0.3);
+    } catch (e) { /* opcional */ }
+  }
+  // en francés el artículo se muestra ya escrito: el estudiante arma o escribe solo la palabra
+  function partes(texto, lang) {
+    var m = lang === "fr" && texto.match(/^(l'|le |la |les )/);
+    return m ? [m[0], texto.slice(m[0].length)] : ["", texto];
+  }
+
+  // ---------------------------------------------------------------- avance
+  var avance = {};
+  try { avance = JSON.parse(localStorage.getItem(CLAVE)) || {}; } catch (e) { avance = {}; }
+  function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify(avance)); } catch (e) { /* sin almacenamiento */ } }
+  function estrellasDe(lang, tema, paso) { return ((avance[lang] || {})[tema] || {})[paso] || 0; }
+  function totalTema(lang, tema) { return PASOS.reduce(function (n, p) { return n + estrellasDe(lang, tema, p.id); }, 0); }
+  function anotar(lang, tema, paso, n) {
+    avance[lang] = avance[lang] || {};
+    avance[lang][tema] = avance[lang][tema] || {};
+    avance[lang][tema][paso] = Math.max(n, avance[lang][tema][paso] || 0);
+    avance.idioma = lang;
+    guardar();
+    if (window.mieTrack) window.mieTrack("practica_paso", { tema: tema, paso: paso, lang: lang, estrellas: n });
+  }
+  function estrellas(n) {
+    var s = el("span", "estrellas");
+    s.setAttribute("aria-label", n + " de 3 estrellas");
+    s.appendChild(document.createTextNode("★★★".slice(0, n)));
+    s.appendChild(el("i", "", "★★★".slice(n)));
+    return s;
+  }
+  function barra(valor, maximo) {
+    var b = el("div", "avance"), i = el("i");
+    i.style.width = Math.round((100 * valor) / maximo) + "%";
+    b.appendChild(i);
+    return b;
+  }
+
+  // ---------------------------------------------------------------- pantallas de menú
+  function cabecera(titulo, sub, atras, textoAtras) {
+    var nodos = [];
+    if (atras) {
+      var c = el("div", "crumb");
+      c.appendChild(enlace("← " + textoAtras, atras));
+      nodos.push(c);
+    }
+    nodos.push(el("h1", "", titulo));
+    if (sub) nodos.push(el("p", "sub", sub));
+    nodos.forEach(function (n) { app.appendChild(n); });
+  }
+
+  function inicio(lang) {
+    cabecera("Practica " + IDIOMAS[lang].toLowerCase(), "Escoge un tema. Gana estrellas en cada paso.");
+    var sel = el("div", "idiomas");
+    ["en", "fr"].forEach(function (l) {
+      sel.appendChild(boton(l === "en" ? "English" : "Français", l === lang ? "on" : "", function () { avance.idioma = l; guardar(); location.hash = "#/" + l; }));
+    });
+    app.appendChild(sel);
+    var total = TEMAS.reduce(function (n, t) { return n + totalTema(lang, t.id); }, 0), maximo = TEMAS.length * PASOS.length * 3;
+    app.appendChild(el("p", "sub", "⭐ Llevas " + total + " de " + maximo + " estrellas"));
+    app.appendChild(barra(total, maximo));
+    var rejilla = el("div", "temas");
+    TEMAS.forEach(function (t) {
+      var n = totalTema(lang, t.id), a = enlace("", "#/" + lang + "/" + t.id, "tema" + (n === PASOS.length * 3 ? " completo" : ""));
+      a.appendChild(el("span", "ico", t.icono));
+      var b = el("b", "", t.titulo[lang]); b.lang = lang; a.appendChild(b);
+      a.appendChild(el("small", "", t.titulo.es));
+      a.appendChild(barra(n, PASOS.length * 3));
+      rejilla.appendChild(a);
+    });
+    app.appendChild(rejilla);
+  }
+
+  function menuTema(lang, tema) {
+    cabecera(tema.icono + " " + tema.titulo[lang], tema.titulo.es + " · " + tema.palabras.length + " palabras", "#/" + lang, "Temas");
+    var lista = el("div", "pasos"), sugerido = false;
+    PASOS.forEach(function (p) {
+      var n = estrellasDe(lang, tema.id, p.id);
+      var a = enlace("", "#/" + lang + "/" + tema.id + "/" + p.id, "paso" + (!n && !sugerido ? " siguiente" : ""));
+      if (!n) sugerido = true;
+      a.appendChild(el("span", "n", p.ico));
+      var d = el("div");
+      d.appendChild(el("b", "", p.nombre));
+      d.appendChild(el("small", "", p.desc));
+      a.appendChild(d);
+      a.appendChild(estrellas(n));
+      lista.appendChild(a);
+    });
+    app.appendChild(lista);
+  }
+
+  function terminar(lang, tema, paso, n) {
+    anotar(lang, tema.id, paso.id, n);
+    turno++;
+    app.innerHTML = "";
+    cabecera(tema.icono + " " + tema.titulo[lang], paso.nombre, "#/" + lang + "/" + tema.id, "Pasos");
+    var caja = el("div", "final");
+    caja.appendChild(el("div", "fiesta", n === 3 ? "🎉🏆🎉" : "👏"));
+    caja.appendChild(estrellas(n));
+    caja.appendChild(el("p", "mensaje bien", n === 3 ? "¡Perfecto!" : n === 2 ? "¡Muy bien! Puedes llegar a 3 estrellas." : "¡Lo lograste! Practica otra vez para mejorar."));
+    var acciones = el("div", "acciones"), i = PASOS.indexOf(paso), sig = PASOS[i + 1];
+    acciones.appendChild(sig ? enlace("Siguiente: " + sig.nombre + " →", "#/" + lang + "/" + tema.id + "/" + sig.id, "btn primario") : enlace("Elegir otro tema →", "#/" + lang, "btn primario"));
+    acciones.appendChild(boton("↺ Repetir", "btn", mostrar));
+    caja.appendChild(acciones);
+    app.appendChild(caja);
+    sonido(true);
+  }
+
+  // ---------------------------------------------------------------- 1. descubre
+  function descubre(lang, tema, paso) {
+    var oidas = {}, rejilla = el("div", "tarjetas"), msg = el("p", "mensaje");
+    var seguir = boton("Ya las escuché ✓", "btn primario", function () { terminar(lang, tema, paso, 3); });
+    seguir.disabled = true;
+    function contar() {
+      var f = tema.palabras.length - Object.keys(oidas).length;
+      msg.textContent = f ? "Te faltan " + f + " por escuchar" : "¡Las escuchaste todas!";
+      seguir.disabled = !!f;
+    }
+    tema.palabras.forEach(function (p, i) {
+      var t = boton("", "tarjeta", function () {
+        decir(p, lang);
+        t.classList.remove("sonando"); void t.offsetWidth; t.classList.add("sonando", "oida");
+        oidas[i] = true; contar();
+      });
+      t.appendChild(dibujo(p));
+      var w = el("span", "palabra", p[lang]); w.lang = lang; t.appendChild(w);
+      t.appendChild(el("small", "", p.es));
+      rejilla.appendChild(t);
+    });
+    app.appendChild(rejilla);
+    app.appendChild(msg);
+    var a = el("div", "acciones"); a.appendChild(seguir); app.appendChild(a);
+    contar();
+  }
+
+  // ---------------------------------------------------------------- 2. une (arrastrar o tocar)
+  function une(lang, tema, paso) {
+    var destinos = el("div", "destinos"), banco = el("div", "banco"), msg = el("p", "mensaje"), elegida = null, intentos = 0;
+    var comprobar = boton("Comprobar ✓", "btn primario", revisar);
+
+    function actualizar() {
+      comprobar.disabled = !!banco.querySelector(".ficha");
+      banco.hidden = !banco.querySelector(".ficha");
+    }
+    function elegir(f) {
+      if (elegida) elegida.classList.remove("elegida");
+      elegida = f;
+      if (f) f.classList.add("elegida");
+    }
+    function colocar(ficha, destino) {
+      if (!destino || destino.classList.contains("bien")) return;
+      var hueco = destino.querySelector(".hueco"), previa = hueco.querySelector(".ficha");
+      if (previa && previa !== ficha) banco.appendChild(previa);
+      destino.classList.remove("mal");
+      hueco.appendChild(ficha);
+      elegir(null);
+      msg.textContent = "";
+      actualizar();
+    }
+    function devolver(ficha) {
+      banco.hidden = false;
+      banco.appendChild(ficha);
+      actualizar();
+    }
+    function arrastrable(ficha) {
+      ficha.addEventListener("pointerdown", function (e) {
+        if (ficha.dataset.fija) { decir(tema.palabras[+ficha.dataset.i], lang); return; }
+        e.preventDefault(); e.stopPropagation();
+        var x = e.clientX, y = e.clientY, copia = null, sobre = null;
+        decir(tema.palabras[+ficha.dataset.i], lang);
+        function mover(ev) {
+          if (!copia && Math.hypot(ev.clientX - x, ev.clientY - y) < 8) return;
+          if (!copia) { copia = ficha.cloneNode(true); copia.className = "ficha fantasma"; document.body.appendChild(copia); }
+          copia.style.left = ev.clientX + "px"; copia.style.top = ev.clientY + "px";
+          var bajo = document.elementFromPoint(ev.clientX, ev.clientY);
+          var d = bajo && bajo.closest(".destino");
+          if (sobre && sobre !== d) sobre.classList.remove("sobre");
+          sobre = d; if (d) d.classList.add("sobre");
+        }
+        function soltar(ev) {
+          window.removeEventListener("pointermove", mover);
+          window.removeEventListener("pointerup", soltar);
+          window.removeEventListener("pointercancel", soltar);
+          if (sobre) sobre.classList.remove("sobre");
+          if (copia) {
+            copia.remove();
+            if (ev.type === "pointerup" && sobre) colocar(ficha, sobre);
+            else if (ev.type === "pointerup") devolver(ficha);
+          } else if (ficha.parentNode === banco) {
+            elegir(elegida === ficha ? null : ficha);
+          } else if (elegida && elegida !== ficha) {
+            colocar(elegida, ficha.closest(".destino"));
+          } else {
+            devolver(ficha); // tocar una palabra ya puesta la quita
+          }
+        }
+        window.addEventListener("pointermove", mover);
+        window.addEventListener("pointerup", soltar);
+        window.addEventListener("pointercancel", soltar);
+      });
+      // teclado: Enter elige la ficha
+      ficha.addEventListener("click", function (e) { if (e.detail === 0 && !ficha.dataset.fija) { elegir(ficha); decir(tema.palabras[+ficha.dataset.i], lang); } });
+    }
+    function revisar() {
+      intentos++;
+      var mal = 0;
+      Array.prototype.forEach.call(destinos.children, function (d) {
+        var f = d.querySelector(".ficha");
+        if (!f || d.classList.contains("bien")) return;
+        if (f.dataset.i === d.dataset.i) { d.classList.add("bien"); f.dataset.fija = "1"; }
+        else { d.classList.add("mal"); mal++; }
+      });
+      if (!mal) {
+        sonido(true);
+        msg.className = "mensaje bien"; msg.textContent = "¡Todo correcto!";
+        comprobar.disabled = true;
+        luego(1100, function () { terminar(lang, tema, paso, intentos === 1 ? 3 : intentos === 2 ? 2 : 1); });
+        return;
+      }
+      sonido(false);
+      msg.className = "mensaje mal"; msg.textContent = "Hay " + mal + " en otro lugar. Inténtalo de nuevo.";
+      comprobar.disabled = true;
+      luego(1200, function () {
+        Array.prototype.forEach.call(destinos.querySelectorAll(".destino.mal"), function (d) {
+          var f = d.querySelector(".ficha"); d.classList.remove("mal"); if (f) devolver(f);
+        });
+      });
+    }
+
+    mezclar(tema.palabras.map(function (p, i) { return i; })).forEach(function (i) {
+      var p = tema.palabras[i], d = el("div", "destino");
+      d.dataset.i = i;
+      d.appendChild(dibujo(p));
+      d.appendChild(el("div", "hueco"));
+      d.setAttribute("tabindex", "0");
+      d.addEventListener("click", function () { if (elegida) colocar(elegida, d); });
+      d.addEventListener("keydown", function (e) { if (e.key === "Enter" && elegida) colocar(elegida, d); });
+      destinos.appendChild(d);
+    });
+    mezclar(tema.palabras.map(function (p, i) { return i; })).forEach(function (i) {
+      var f = boton(tema.palabras[i][lang], "ficha");
+      f.dataset.i = i; f.lang = lang;
+      arrastrable(f);
+      banco.appendChild(f);
+    });
+    app.appendChild(el("p", "sub", "Arrastra cada palabra a su dibujo (o toca la palabra y luego el dibujo)."));
+    app.appendChild(destinos);
+    app.appendChild(msg);
+    var a = el("div", "acciones"); a.appendChild(comprobar); app.appendChild(a);
+    app.appendChild(banco);
+    actualizar();
+  }
+
+  // ---------------------------------------------------------------- 3. escucha
+  function escucha(lang, tema, paso) {
+    var orden = mezclar(tema.palabras), k = 0, errores = 0, bloqueado = false;
+    var cuenta = el("p", "sub"), msg = el("p", "mensaje"), rejilla = el("div", "tarjetas");
+    var oir = boton("🔊 Escuchar", "btn oir", function () { decir(orden[k], lang); });
+    function preguntar() {
+      bloqueado = false;
+      cuenta.textContent = "Palabra " + (k + 1) + " de " + orden.length;
+      msg.textContent = "";
+      Array.prototype.forEach.call(rejilla.children, function (t) { t.classList.remove("bien", "mal"); });
+      decir(orden[k], lang);
+    }
+    mezclar(tema.palabras).forEach(function (p) {
+      var t = boton("", "tarjeta", function () {
+        if (bloqueado) return;
+        if (p === orden[k]) {
+          bloqueado = true;
+          t.classList.add("bien"); sonido(true);
+          msg.className = "mensaje bien"; msg.textContent = "✓ " + p[lang] + " = " + p.es;
+          luego(1300, function () {
+            k++;
+            if (k < orden.length) preguntar();
+            else terminar(lang, tema, paso, !errores ? 3 : errores <= 2 ? 2 : 1);
+          });
+        } else {
+          errores++;
+          t.classList.remove("mal"); void t.offsetWidth; t.classList.add("mal"); sonido(false);
+          msg.className = "mensaje mal"; msg.textContent = "No es esa. Escucha otra vez.";
+          luego(500, function () { decir(orden[k], lang); });
+        }
+      });
+      t.setAttribute("aria-label", p.es);
+      t.appendChild(dibujo(p));
+      rejilla.appendChild(t);
+    });
+    app.appendChild(cuenta);
+    var a = el("div", "acciones"); a.appendChild(oir); app.appendChild(a);
+    app.appendChild(msg);
+    app.appendChild(rejilla);
+    preguntar();
+  }
+
+  // ---------------------------------------------------------------- 4 y 5. armar / escribir
+  function ronda(lang, tema, paso, preparar) {
+    var orden = mezclar(tema.palabras).slice(0, 6), k = 0, errores = 0;
+    var zona = el("div", "pregunta");
+    app.appendChild(zona);
+    function siguiente() {
+      k++;
+      if (k < orden.length) pintar();
+      else terminar(lang, tema, paso, !errores ? 3 : errores <= 3 ? 2 : 1);
+    }
+    function pintar() {
+      var p = orden[k];
+      zona.innerHTML = "";
+      zona.appendChild(el("p", "sub", "Palabra " + (k + 1) + " de " + orden.length));
+      zona.appendChild(dibujo(p));
+      zona.appendChild(el("p", "sub", p.es));
+      zona.appendChild(boton("🔊 Escuchar", "btn oir", function () { decir(p, lang); }));
+      preparar(p, zona, function () { errores++; }, siguiente);
+      decir(p, lang);
+    }
+    pintar();
+  }
+
+  function acierto(p, lang, msg, siguiente) {
+    sonido(true);
+    msg.className = "mensaje bien"; msg.textContent = "✓ ¡Correcto! " + p[lang];
+    decir(p, lang);
+    luego(1500, siguiente);
+  }
+
+  function arma(lang, tema, paso) {
+    ronda(lang, tema, paso, function (p, zona, fallo, siguiente) {
+      var pr = partes(p[lang], lang), texto = pr[1], fila = el("div", "letras"), banco = el("div", "letras"), msg = el("p", "mensaje");
+      var casillas = [], hecho = false;
+      if (pr[0]) fila.appendChild(el("span", "fijo", pr[0]));
+      texto.split("").forEach(function (c) {
+        if (c === " " || c === "-" || c === "'") { fila.appendChild(el("span", "fijo", c === " " ? "  " : c)); return; }
+        var s = boton("", "casilla", function () { quitar(s); });
+        s.dataset.ok = c;
+        casillas.push(s); fila.appendChild(s);
+      });
+      function quitar(s) {
+        if (hecho || !s.ficha || s.fija) return;
+        s.ficha.disabled = false; s.ficha = null; s.textContent = ""; s.classList.remove("llena", "mal");
+      }
+      function poner(f) {
+        var libre = casillas.filter(function (s) { return !s.ficha; })[0];
+        if (hecho || !libre || f.disabled) return;
+        libre.ficha = f; libre.textContent = f.textContent; libre.classList.add("llena"); f.disabled = true;
+        msg.textContent = "";
+        if (casillas.every(function (s) { return s.ficha; })) revisar();
+      }
+      function revisar() {
+        var mal = casillas.filter(function (s) { return s.textContent.toLowerCase() !== s.dataset.ok.toLowerCase(); });
+        if (!mal.length) { hecho = true; acierto(p, lang, msg, siguiente); return; }
+        fallo(); sonido(false);
+        mal.forEach(function (s) { s.classList.add("mal"); });
+        msg.className = "mensaje mal"; msg.textContent = "Casi. Las letras en rojo van en otro lugar.";
+        luego(1100, function () { mal.forEach(quitar); });
+      }
+      mezclar(casillas.map(function (s) { return s.dataset.ok; })).forEach(function (c) {
+        var f = boton(c, "letra", function () { poner(f); });
+        banco.appendChild(f);
+      });
+      var pista = boton("💡 Pista", "btn", function () {
+        if (hecho) return;
+        var i = 0;
+        while (i < casillas.length && casillas[i].textContent === casillas[i].dataset.ok) i++;
+        var s = casillas[i];
+        if (!s) return;
+        quitar(s);
+        var f = Array.prototype.filter.call(banco.children, function (b) { return !b.disabled && b.textContent === s.dataset.ok; })[0];
+        if (!f) { // la letra está puesta más adelante: la libera
+          var otra = casillas.slice(i + 1).filter(function (x) { return x.textContent === s.dataset.ok; })[0];
+          if (otra) { f = otra.ficha; quitar(otra); }
+        }
+        if (!f) return;
+        fallo();
+        s.ficha = f; s.textContent = f.textContent; s.classList.add("llena"); f.disabled = true; s.fija = true;
+        if (casillas.every(function (x) { return x.ficha; })) revisar();
+      });
+      [fila, msg, banco, pista].forEach(function (n) { zona.appendChild(n); });
+    });
+  }
+
+  function normal(s) { return s.toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim().replace(/œ/g, "oe"); }
+  function sinAcentos(s) { return s.normalize("NFD").replace(/[̀-ͯ]/g, ""); }
+
+  function escribe(lang, tema, paso) {
+    ronda(lang, tema, paso, function (p, zona, fallo, siguiente) {
+      var pr = partes(p[lang], lang), fila = el("div", "escribir"), campo = el("input"), msg = el("p", "mensaje"), veces = 0, hecho = false;
+      if (pr[0]) fila.appendChild(el("span", "fijo", pr[0]));
+      campo.type = "text"; campo.autocomplete = "off"; campo.setAttribute("autocapitalize", "none"); campo.spellcheck = false;
+      campo.setAttribute("aria-label", "Escribe la palabra"); campo.placeholder = "escribe aquí";
+      fila.appendChild(campo);
+      function revisar() {
+        if (hecho || !campo.value.trim()) return;
+        var escrito = normal(campo.value), correcto = normal(pr[1]);
+        if (pr[0] && escrito.indexOf(normal(pr[0])) === 0) escrito = escrito.slice(normal(pr[0]).length).trim(); // escribió también el artículo
+        if (escrito === correcto) { hecho = true; acierto(p, lang, msg, siguiente); return; }
+        veces++; fallo(); sonido(false);
+        msg.className = "mensaje mal";
+        if (sinAcentos(escrito) === sinAcentos(correcto)) msg.textContent = "¡Casi! Revisa los acentos.";
+        else if (veces >= 2) msg.textContent = "Se escribe: " + pr[1] + ". Ahora escríbela tú.";
+        else msg.textContent = "No es así. Escúchala otra vez.";
+        decir(p, lang);
+        campo.select();
+      }
+      campo.addEventListener("keydown", function (e) { if (e.key === "Enter") revisar(); });
+      var a = el("div", "acciones");
+      a.appendChild(boton("Comprobar ✓", "btn primario", revisar));
+      if (lang === "fr") ["é", "è", "ê", "à", "ç", "ô"].forEach(function (c) {
+        a.appendChild(boton(c, "btn", function () { campo.value += c; campo.focus(); }));
+      });
+      [fila, msg, a].forEach(function (n) { zona.appendChild(n); });
+      campo.focus({ preventScroll: true });
+    });
+  }
+
+  var JUEGOS = { descubre: descubre, une: une, escucha: escucha, arma: arma, escribe: escribe };
+
+  // ---------------------------------------------------------------- direcciones
+  function mostrar() {
+    turno++;
+    if (voz) voz.pause();
+    Array.prototype.forEach.call(document.querySelectorAll(".fantasma"), function (f) { f.remove(); });
+    app.innerHTML = "";
+    document.body.classList.toggle("jugando", location.hash.split("/").length > 3);
+    var ruta = location.hash.replace(/^#\/?/, "").split("/");
+    var lang = IDIOMAS[ruta[0]] ? ruta[0] : avance.idioma || "en";
+    var tema = TEMAS.filter(function (t) { return t.id === ruta[1]; })[0];
+    var paso = PASOS.filter(function (p) { return p.id === ruta[2]; })[0];
+    if (!tema) inicio(lang);
+    else if (!paso) menuTema(lang, tema);
+    else {
+      cabecera(paso.ico + " " + paso.nombre, tema.titulo[lang] + " · " + tema.titulo.es, "#/" + lang + "/" + tema.id, "Pasos");
+      JUEGOS[paso.id](lang, tema, paso);
+    }
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener("hashchange", mostrar);
+  mostrar();
+})();

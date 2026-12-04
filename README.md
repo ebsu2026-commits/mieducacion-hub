@@ -25,3 +25,7 @@ Sitio 100% estático, sin build ni dependencias.
 `mieducacion.es/actividades/` — asignaciones de inglés y francés para hacer en el cuaderno, por grado y tema (P1 y P2). Cada actividad tiene su enlace; en «Compartir (docente)» se puede poner fecha de entrega y enviar por WhatsApp.
 
 La carpeta `actividades/` es **generada**: no editar a mano. Los datos y el generador están fuera de este repositorio (carpeta `herramientas/actividades/` del proyecto) porque incluyen las respuestas.
+
+## Practica (vocabulario interactivo)
+
+`mieducacion.es/practica/` — 14 temas en inglés y francés con cinco pasos (descubre, une arrastrando, escucha, arma la palabra, escribe), estrellas y avance guardado en el aparato. Enlace directo por tema: `/practica/#/en/familia`. El código (`index.html`, `app.js`, `estilo.css`) se edita aquí; `data.js` y `audio/` se generan desde la carpeta `herramientas/practica/` del proyecto.
