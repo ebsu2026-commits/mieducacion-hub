@@ -63,6 +63,8 @@
       voz.play().catch(function () { /* el navegador puede exigir un toque antes */ });
     } catch (e) { /* el audio es opcional */ }
   }
+  // el francés a veces se construye distinto que el inglés y trae su propia traducción (esFr)
+  function traduccion(p, lang) { return (lang === "fr" && p.o.esFr) || p.o.es; }
   // una expresión (p.o) con su traducción y botón para oírla
   function expresion(p, lang) {
     var fila = el("div", "expresion");
@@ -71,7 +73,7 @@
     var t = el("div"), f = el("b", "", p.o[lang]);
     f.lang = lang;
     t.appendChild(f);
-    t.appendChild(el("small", "", p.o.es));
+    t.appendChild(el("small", "", traduccion(p, lang)));
     fila.appendChild(b);
     fila.appendChild(t);
     return fila;
@@ -402,7 +404,7 @@
       zona.innerHTML = "";
       zona.appendChild(el("p", "sub", (deFrases ? "Frase " : "Palabra ") + (k + 1) + " de " + orden.length));
       zona.appendChild(dibujo(p));
-      zona.appendChild(el("p", deFrases ? "traduccion" : "sub", deFrases ? p.o.es : p.es));
+      zona.appendChild(el("p", deFrases ? "traduccion" : "sub", deFrases ? traduccion(p, lang) : p.es));
       var sonar = function () { decir(deFrases ? p.o : p, lang); };
       zona.appendChild(boton("🔊 Escuchar", "btn oir", sonar));
       preparar(p, zona, function () { errores++; }, siguiente);
