@@ -92,12 +92,15 @@
     caja.setAttribute("role", "group");
     caja.setAttribute("aria-label", "Velocidad de la voz");
     VELOCIDADES.forEach(function (o) {
-      var b = boton(o.ico + " " + o.nombre, "", function () {
+      var b = boton("", "", function () {
         avance.velocidad = o.v; guardar();
         if (voz) voz.playbackRate = o.v; // también al audio que esté sonando
         Array.prototype.forEach.call(caja.children, function (x) { x.setAttribute("aria-pressed", x === b); });
         if (window.mieTrack) window.mieTrack("practica_velocidad", { velocidad: o.v });
       });
+      b.appendChild(document.createTextNode(o.ico));
+      b.appendChild(el("span", "nombre", " " + o.nombre)); // en pantallas angostas solo se ve el icono (ver estilo.css)
+      b.setAttribute("aria-label", "Voz " + o.nombre.toLowerCase());
       b.setAttribute("aria-pressed", o.v === velocidad());
       caja.appendChild(b);
     });

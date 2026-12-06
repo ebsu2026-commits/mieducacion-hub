@@ -2,6 +2,8 @@
   --line:#8fae9c; --line-soft:#4a6459; --yellow:#f0c94a; --coral:#ef8f66; --sky:#8ecbe0; --mint:#8ee0b0; }
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
+/* Tamaño de pantalla fijo en el celular: sin zoom por doble toque, sin que el navegador agrande el texto al girar */
+html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{background:linear-gradient(160deg,var(--slate-2),var(--slate-1) 70%) fixed;color:var(--chalk);font-family:"Archivo","Segoe UI",sans-serif;
   font-size:16px;line-height:1.5;padding:18px 12px 40px;min-height:100vh;-webkit-font-smoothing:antialiased}
 button,input{font:inherit;color:inherit}
@@ -17,6 +19,7 @@ h1{margin:0;font-family:"Kalam",cursive;font-size:clamp(1.8rem,7vw,2.8rem);line-
 .crumb a{color:var(--chalk-dim);text-decoration:none;border:1.5px dashed var(--line-soft);border-radius:999px;padding:6px 14px}
 .velocidad{display:flex;gap:4px;margin-left:auto}
 .velocidad button{background:transparent;border:1.5px solid var(--line-soft);border-radius:999px;padding:5px 10px;font-size:.8rem;font-weight:600;color:var(--chalk-dim);white-space:nowrap}
+@media (max-width:420px){ .velocidad .nombre{display:none} .velocidad button{padding:5px 12px;font-size:1rem} }
 .velocidad button[aria-pressed="true"]{background:var(--sky);border-color:var(--sky);color:var(--slate-1)}
 .idiomas{display:flex;justify-content:center;gap:10px}
 .idiomas button{background:transparent;border:2px solid var(--line-soft);border-radius:999px;padding:9px 22px;font-weight:700}
