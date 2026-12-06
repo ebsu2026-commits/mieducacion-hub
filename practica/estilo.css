@@ -15,6 +15,9 @@ h1{margin:0;font-family:"Kalam",cursive;font-size:clamp(1.8rem,7vw,2.8rem);line-
 .sub{margin:0;text-align:center;color:var(--chalk-dim)}
 .crumb{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:.85rem}
 .crumb a{color:var(--chalk-dim);text-decoration:none;border:1.5px dashed var(--line-soft);border-radius:999px;padding:6px 14px}
+.velocidad{display:flex;gap:4px;margin-left:auto}
+.velocidad button{background:transparent;border:1.5px solid var(--line-soft);border-radius:999px;padding:5px 10px;font-size:.8rem;font-weight:600;color:var(--chalk-dim);white-space:nowrap}
+.velocidad button[aria-pressed="true"]{background:var(--sky);border-color:var(--sky);color:var(--slate-1)}
 .idiomas{display:flex;justify-content:center;gap:10px}
 .idiomas button{background:transparent;border:2px solid var(--line-soft);border-radius:999px;padding:9px 22px;font-weight:700}
 .idiomas button.on{background:var(--yellow);border-color:var(--yellow);color:var(--slate-1)}

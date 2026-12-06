@@ -54,14 +54,54 @@
     d.setAttribute("aria-hidden", "true");
     return d;
   }
+  // Velocidad de la voz. No se regrabó nada: el navegador reproduce el mismo MP3 más despacio (playbackRate)
+  // y, con preservesPitch, sin que la voz se vuelva grave. Se recuerda en localStorage junto al avance.
+  var VELOCIDADES = [
+    { v: 0.6, ico: "🐢", nombre: "Lento" },
+    { v: 0.8, ico: "🚶", nombre: "Medio" },
+    { v: 1, ico: "🐇", nombre: "Normal" },
+  ];
+  function velocidad() {
+    var v = avance.velocidad;
+    return VELOCIDADES.some(function (x) { return x.v === v; }) ? v : 1; // ignora valores raros guardados
+  }
   var voz = null;
   function decir(p, lang, despues) {
     try {
       if (voz) { voz.onended = null; voz.pause(); }
       voz = new Audio("audio/" + p.a[lang]);
+      voz.playbackRate = velocidad();
+      voz.preservesPitch = voz.webkitPreservesPitch = true; // true ya es el valor por defecto; Safari antiguo usa el prefijo
       if (despues) voz.onended = despues;
       voz.play().catch(function () { /* el navegador puede exigir un toque antes */ });
     } catch (e) { /* el audio es opcional */ }
+  }
+  // Como esperar un tiempo fijo cortaría una voz lenta, espera `ms` y, si el audio aún suena, a que termine.
+  function luegoDeOir(ms, fn) {
+    luego(ms, function () {
+      var a = voz, mio = turno, hecho = false;
+      function seguir() { if (hecho) return; hecho = true; if (mio === turno) fn(); }
+      if (!a || a.paused || a.ended) { seguir(); return; }
+      a.addEventListener("ended", seguir, { once: true });
+      a.addEventListener("pause", seguir, { once: true }); // si otro audio lo interrumpe, no se queda esperando
+    });
+  }
+  // tres botones (🐢 🚶 🐇) para elegir la velocidad; se dibujan en la barra superior de cada pantalla
+  function controlVelocidad() {
+    var caja = el("div", "velocidad");
+    caja.setAttribute("role", "group");
+    caja.setAttribute("aria-label", "Velocidad de la voz");
+    VELOCIDADES.forEach(function (o) {
+      var b = boton(o.ico + " " + o.nombre, "", function () {
+        avance.velocidad = o.v; guardar();
+        if (voz) voz.playbackRate = o.v; // también al audio que esté sonando
+        Array.prototype.forEach.call(caja.children, function (x) { x.setAttribute("aria-pressed", x === b); });
+        if (window.mieTrack) window.mieTrack("practica_velocidad", { velocidad: o.v });
+      });
+      b.setAttribute("aria-pressed", o.v === velocidad());
+      caja.appendChild(b);
+    });
+    return caja;
   }
   // el francés a veces se construye distinto que el inglés y trae su propia traducción (esFr)
   function traduccion(p, lang) { return (lang === "fr" && p.o.esFr) || p.o.es; }
@@ -126,12 +166,10 @@
 
   // ---------------------------------------------------------------- pantallas de menú
   function cabecera(titulo, sub, atras, textoAtras) {
-    var nodos = [];
-    if (atras) {
-      var c = el("div", "crumb");
-      c.appendChild(enlace("← " + textoAtras, atras));
-      nodos.push(c);
-    }
+    var nodos = [], c = el("div", "crumb");
+    if (atras) c.appendChild(enlace("← " + textoAtras, atras));
+    c.appendChild(controlVelocidad());
+    nodos.push(c);
     nodos.push(el("h1", "", titulo));
     if (sub) nodos.push(el("p", "sub", sub));
     nodos.forEach(function (n) { app.appendChild(n); });
@@ -417,7 +455,7 @@
     sonido(true);
     msg.className = "mensaje bien"; msg.textContent = "✓ ¡Correcto! " + p[lang];
     decir(p, lang);
-    luego(1500, siguiente);
+    luegoDeOir(1500, siguiente);
   }
 
   function arma(lang, tema, paso) {
@@ -539,7 +577,7 @@
           hecho = true; actualizar(); sonido(true);
           msg.className = "mensaje bien"; msg.textContent = "✓ " + texto;
           decir(p.o, lang);
-          luego(2600, siguiente);
+          luegoDeOir(2600, siguiente);
           return;
         }
         fallo(); sonido(false);
