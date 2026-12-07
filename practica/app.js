@@ -216,6 +216,17 @@
       lista.appendChild(a);
     });
     app.appendChild(lista);
+    if (tema.mision) {
+      var cumplida = misionCumplida(lang, tema.id);
+      var m = enlace("", "#/" + lang + "/" + tema.id + "/mision", "paso mision");
+      m.appendChild(el("span", "n", "🎯"));
+      var md = el("div");
+      md.appendChild(el("b", "", "Misión: " + tema.mision.titulo));
+      md.appendChild(el("small", "", "Demuéstraselo a tu maestro."));
+      m.appendChild(md);
+      m.appendChild(el("span", "hecha", cumplida ? "✅" : "➜"));
+      app.appendChild(m);
+    }
     var det = el("details", "expresiones");
     det.appendChild(el("summary", "", "💬 Expresiones comunes de este tema"));
     tema.palabras.forEach(function (p) { det.appendChild(expresion(p, lang)); });
@@ -593,6 +604,139 @@
     }, true);
   }
 
+  // ---------------------------------------------------------------- misión: demostrarlo ante el maestro
+  // Cuatro momentos en la misma pantalla: elegir → ensayar → presentar (solo dibujos) → revisión del maestro.
+  // No da estrellas: los puntos los pone el maestro en su Registro. Aquí solo se recuerda que se cumplió.
+  function misionCumplida(lang, tema) { return !!((avance[lang] || {})[tema] || {}).mision; }
+  var CRITERIOS = ["Dice las frases completas", "Se le entiende la pronunciación", "Las dice sin ayuda"];
+
+  function mision(lang, tema) {
+    var zona = el("div", "zona-mision"), elegidas = tema.mision.grupos.map(function () { return []; }); // índices de palabra por grupo
+    app.appendChild(zona);
+    function poner(nodos) {
+      if (voz) voz.pause();
+      zona.innerHTML = "";
+      nodos.forEach(function (n) { zona.appendChild(n); });
+      window.scrollTo(0, 0);
+    }
+    function acciones(botones) {
+      var a = el("div", "acciones");
+      botones.forEach(function (b) { a.appendChild(b); });
+      return a;
+    }
+    // lo elegido, en orden: { p: palabra (para el dibujo), f: frase, marca }
+    function seleccion() {
+      var salida = [];
+      tema.mision.grupos.forEach(function (g, k) {
+        elegidas[k].forEach(function (i) { salida.push({ p: tema.palabras[i], f: g.frases[i], marca: g.marca }); });
+      });
+      return salida;
+    }
+    function figura(x) {
+      var d = el("div", "figura");
+      d.appendChild(dibujo(x.p));
+      if (x.marca) d.appendChild(el("span", "marca", x.marca));
+      return d;
+    }
+    function fila(x) { // dibujo + frase + traducción + audio
+      var f = expresion({ o: x.f }, lang);
+      f.insertBefore(figura(x), f.firstChild);
+      return f;
+    }
+
+    function elegir() {
+      var seguir = boton("Preparar mis frases →", "btn primario", ensayar), nodos = [], pintores = [];
+      function pintar() {
+        pintores.forEach(function (fn) { fn(); });
+        seguir.disabled = !tema.mision.grupos.every(function (g, k) { return elegidas[k].length === g.n; });
+      }
+      tema.mision.grupos.forEach(function (g, k) {
+        var titulo = el("p", "traduccion"), rejilla = el("div", "tarjetas");
+        var tarjetas = tema.palabras.map(function (p, i) {
+          var t = boton("", "tarjeta", function () {
+            var pos = elegidas[k].indexOf(i);
+            if (pos >= 0) elegidas[k].splice(pos, 1);
+            else {
+              if (elegidas[k].length === g.n) elegidas[k].shift(); // ya estaba completo: sale la más antigua
+              elegidas[k].push(i);
+              decir(p, lang);
+            }
+            pintar();
+          });
+          t.appendChild(dibujo(p));
+          var w = el("span", "palabra", p[lang]); w.lang = lang; t.appendChild(w);
+          rejilla.appendChild(t);
+          return t;
+        });
+        pintores.push(function () {
+          titulo.textContent = (g.marca ? g.marca + " " : "") + g.pide + " (" + elegidas[k].length + " de " + g.n + ")";
+          tarjetas.forEach(function (t, i) {
+            t.setAttribute("aria-pressed", elegidas[k].indexOf(i) >= 0);
+            // lo elegido en otro grupo no se puede repetir (no puede gustar y no gustar)
+            t.disabled = elegidas.some(function (otras, j) { return j !== k && otras.indexOf(i) >= 0; });
+          });
+        });
+        nodos.push(titulo, rejilla);
+      });
+      nodos.push(acciones([seguir]));
+      poner(nodos);
+      pintar();
+    }
+
+    function ensayar() {
+      var nodos = [el("p", "sub", "Escucha y repite en voz alta hasta decirlas sin mirar.")];
+      seleccion().forEach(function (x) { nodos.push(fila(x)); });
+      nodos.push(acciones([boton("← Cambiar", "btn", elegir), boton("Estoy listo ✓", "btn primario", presentar)]));
+      poner(nodos);
+    }
+
+    function presentar() {
+      var dibujos = el("div", "presentacion");
+      seleccion().forEach(function (x) { dibujos.appendChild(figura(x)); });
+      poner([
+        el("p", "traduccion", "Di tus frases a tu maestro, en orden."),
+        dibujos,
+        acciones([boton("← Ensayar más", "btn", ensayar), boton("👨‍🏫 Revisión del maestro", "btn primario", revisar)]),
+      ]);
+    }
+
+    function revisar() {
+      var marcados = {}, msg = el("p", "mensaje"), nodos = [el("p", "sub", "Para el maestro: esto es lo que debía decir.")];
+      var listo = boton("Misión cumplida ✓", "btn primario", function () {
+        avance[lang] = avance[lang] || {};
+        avance[lang][tema.id] = avance[lang][tema.id] || {};
+        avance[lang][tema.id].mision = true;
+        guardar();
+        if (window.mieTrack) window.mieTrack("practica_mision", { tema: tema.id, lang: lang });
+        sonido(true);
+        poner([
+          el("div", "fiesta", "🎯🏆"),
+          el("p", "mensaje bien", "¡Misión cumplida!"),
+          acciones([enlace("Volver al tema →", "#/" + lang + "/" + tema.id, "btn primario")]),
+        ]);
+      });
+      listo.disabled = true;
+      seleccion().forEach(function (x) { nodos.push(fila(x)); });
+      CRITERIOS.forEach(function (texto, i) {
+        var c = boton("⬜ " + texto, "btn criterio", function () {
+          marcados[i] = !marcados[i];
+          c.textContent = (marcados[i] ? "✅ " : "⬜ ") + texto;
+          c.setAttribute("aria-pressed", !!marcados[i]);
+          var todos = CRITERIOS.every(function (t, k) { return marcados[k]; });
+          listo.disabled = !todos;
+          msg.className = "mensaje bien";
+          msg.textContent = todos ? "En Participación: «Usa el idioma trabajado» = Sí" : "";
+        });
+        c.setAttribute("aria-pressed", false);
+        nodos.push(c);
+      });
+      nodos.push(msg, acciones([boton("Que practique más", "btn", ensayar), listo]));
+      poner(nodos);
+    }
+
+    elegir();
+  }
+
   var JUEGOS = { descubre: descubre, une: une, escucha: escucha, arma: arma, escribe: escribe, frases: frases };
 
   // ---------------------------------------------------------------- direcciones
@@ -607,7 +751,10 @@
     var tema = TEMAS.filter(function (t) { return t.id === ruta[1]; })[0];
     var paso = PASOS.filter(function (p) { return p.id === ruta[2]; })[0];
     if (!tema) inicio(lang);
-    else if (!paso) menuTema(lang, tema);
+    else if (ruta[2] === "mision" && tema.mision) {
+      cabecera("🎯 " + tema.mision.titulo, tema.titulo[lang] + " · " + tema.titulo.es, "#/" + lang + "/" + tema.id, "Pasos");
+      mision(lang, tema);
+    } else if (!paso) menuTema(lang, tema);
     else {
       cabecera(paso.ico + " " + paso.nombre, tema.titulo[lang] + " · " + tema.titulo.es, "#/" + lang + "/" + tema.id, "Pasos");
       JUEGOS[paso.id](lang, tema, paso);

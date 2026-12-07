@@ -105,6 +105,15 @@ button.tarjeta.mal{border-color:var(--coral);animation:tiembla .4s}
 .final{text-align:center;display:flex;flex-direction:column;gap:14px;align-items:center;background:var(--slate-2);border:2px solid var(--yellow);border-radius:24px;padding:28px 18px}
 .final .estrellas{font-size:3rem}
 .final .fiesta{font-size:2.6rem;animation:latido .6s 3}
+/* misión */
+.zona-mision{display:flex;flex-direction:column;gap:12px} .zona-mision .fiesta{text-align:center;font-size:3rem}
+.paso.mision{border-color:var(--coral)} .paso .hecha{font-size:1.3rem}
+.tarjeta[aria-pressed="true"]{outline:4px solid var(--yellow)} .tarjeta:disabled{opacity:.3}
+.figura{position:relative;flex-shrink:0} .figura .marca{position:absolute;right:-6px;bottom:-4px;font-size:1.4rem}
+.expresion .figura .dibujo{font-size:2.2rem;min-height:2.6rem} .expresion .figura .dibujo.color::before{width:36px;height:36px}
+.presentacion{display:flex;flex-wrap:wrap;justify-content:center;gap:28px;padding:18px 0}
+.presentacion .dibujo{font-size:5.5rem;min-height:6rem} .presentacion .marca{font-size:2.4rem}
+.btn.criterio{text-align:left} .btn.criterio[aria-pressed="true"]{border-color:var(--mint)}
 footer{text-align:center;font-size:.72rem;color:var(--chalk-faint);border-top:1.5px dashed var(--line-soft);padding-top:14px}
 
 @keyframes latido{50%{transform:scale(1.12)}}
