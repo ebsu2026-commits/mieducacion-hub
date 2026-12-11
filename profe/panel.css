@@ -38,3 +38,17 @@ tr.baja td{color:#8b9a92;background:#f6f6f6}
 .cero{color:#b3bdb7}
 .acciones button{margin-right:4px}
 .leyenda{color:#5b6b63;font-size:.85rem;margin:10px 0 0}
+
+.pestanas{display:flex;gap:6px;margin-bottom:14px;border-bottom:2px solid #e6ece8}
+.pestanas button{border:0;border-bottom:3px solid transparent;border-radius:8px 8px 0 0;background:transparent;font-weight:600;color:#5b6b63}
+.pestanas button.activa{border-bottom-color:#1f6b4a;color:#1f6b4a;background:#eaf1ec}
+.tag.prox{background:#fff1c7;color:#7a5b00}
+.formulario{display:flex;flex-direction:column;gap:14px;max-width:560px}
+.formulario label{display:flex;flex-direction:column;gap:4px;font-weight:600}
+.formulario label small{font-weight:400;color:#5b6b63}
+.formulario select{border:1.5px solid #b9c7be;border-radius:8px;padding:9px 12px;font:inherit;background:#fff}
+.grupos-elegir{display:flex;flex-direction:column;gap:6px;font-weight:600}
+.grupos-elegir label.marcar{flex-direction:row;align-items:center;font-weight:400;gap:6px}
+.grupos-elegir input[type=checkbox]{min-width:0;width:18px;height:18px}
+.resumen{margin:0 0 12px;font-weight:600;color:#1f4f3a}
+td.nota{font-weight:700;font-size:1.05rem}

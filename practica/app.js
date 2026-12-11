@@ -69,7 +69,7 @@
   function decir(p, lang, despues) {
     try {
       if (voz) { voz.onended = null; voz.pause(); }
-      voz = new Audio("audio/" + p.a[lang]);
+      voz = new Audio("/practica/audio/" + p.a[lang]);
       voz.playbackRate = velocidad();
       voz.preservesPitch = voz.webkitPreservesPitch = true; // true ya es el valor por defecto; Safari antiguo usa el prefijo
       if (despues) voz.onended = despues;
@@ -300,6 +300,9 @@
   function inicio(lang) {
     cabecera("Practica " + IDIOMAS[lang].toLowerCase(), "Escoge un tema. Gana estrellas en cada paso.");
     app.appendChild(barraCuenta());
+    var evals = el("div", "evaluaciones");
+    app.appendChild(evals);
+    cargarEvaluaciones(evals);
     var sel = el("div", "idiomas");
     ["en", "fr"].forEach(function (l) {
       sel.appendChild(boton(l === "en" ? "English" : "Français", l === lang ? "on" : "", function () { avance.idioma = l; guardar(); location.hash = "#/" + l; }));
@@ -870,11 +873,272 @@
     elegir();
   }
 
+  // ---------------------------------------------------------------- evaluaciones con horario
+  // El maestro abre una evaluación de un tema con hora de apertura y cierre. Aquí el servidor manda cada pregunta con su
+  // cuenta regresiva, corrige y calcula la nota; el aparato solo muestra y reenvía. No se dice si una respuesta fue buena:
+  // la nota se ve al cierre. Salir de la pantalla no detiene el tiempo (solo se cuenta cuántas veces se salió).
+  var formatoCuando = window.Intl ? new Intl.DateTimeFormat("es-DO", { timeZone: "America/Santo_Domingo", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : null;
+  function cuando(iso) { return formatoCuando ? formatoCuando.format(new Date(iso)) : iso; }
+  var reloj = 0, evalActiva = false, salidasEval = 0;
+  function pararReloj() { if (reloj) { clearInterval(reloj); reloj = 0; } }
+  document.addEventListener("visibilitychange", function () { if (document.hidden && evalActiva) salidasEval++; });
+
+  function textoEval(r) {
+    var m = r.mio;
+    if (r.estado === "proxima") return { texto: "Abre: " + cuando(r.abre), boton: null };
+    if (m.estado === "hecho") {
+      if (r.estado === "abierta") return { texto: "✅ Hecha. Tu nota se verá al cierre (" + cuando(r.cierra) + ").", boton: null };
+      return { texto: "Nota: " + m.nota + " / 100 (" + m.aciertos + " de " + m.total + ")" + (m.cuenta ? "" : " · fuera de tiempo: todavía no cuenta"), boton: null, nota: true };
+    }
+    if (m.estado === "en_curso") return { texto: "Quedó a medias. Cierra: " + cuando(r.cierra), boton: "Continuar →" };
+    if (r.estado === "abierta") return { texto: "Abierta hasta: " + cuando(r.cierra), boton: "Empezar →" };
+    return { texto: "Ya cerró. Puedes hacerla, pero no cuenta (tu maestro puede aprobarla).", boton: "Hacerla igual →" };
+  }
+
+  function cargarEvaluaciones(caja) {
+    if (!sesion) return;
+    var mio = turno;
+    api("GET", "/api/evaluacion?accion=lista", null, function (r) {
+      if (mio !== turno || r.estado !== 200 || !r.datos.retos || !r.datos.retos.length) return;
+      caja.appendChild(el("h2", "", "📝 Evaluaciones"));
+      r.datos.retos.forEach(function (x) {
+        var t = textoEval(x), c = el("div", "evaluacion" + (x.estado === "abierta" && x.mio.estado !== "hecho" ? " abierta" : ""));
+        var d = el("div");
+        var b = el("b", "", x.titulo.es + " · " + IDIOMAS[x.idioma]);
+        d.appendChild(b);
+        d.appendChild(el("small", t.nota ? "nota" : "", t.texto));
+        c.appendChild(d);
+        if (t.boton) c.appendChild(enlace(t.boton, "#/eval/" + x.id, "btn primario"));
+        caja.appendChild(c);
+      });
+    });
+  }
+
+  function sonarArchivo(archivo, lang) {
+    var o = { a: {} };
+    o.a[lang] = archivo;
+    decir(o, lang);
+  }
+
+  // cada vista devuelve sus nodos y una función "actual" con lo que lleva contestado (se envía si se acaba el tiempo)
+  function vistaUne(q, lang, enviar) {
+    var cuadro = el("div", "opciones");
+    q.op.forEach(function (palabra, i) {
+      var b = boton(palabra, "btn opcion", function () { enviar(i); });
+      b.lang = lang;
+      cuadro.appendChild(b);
+    });
+    return { nodos: [dibujo({ d: q.d }), el("p", "sub", "Elige cómo se dice."), cuadro], actual: function () { return null; } };
+  }
+
+  function vistaEscucha(q, lang, enviar) {
+    var cuadro = el("div", "tarjetas");
+    q.op.forEach(function (d, i) {
+      var t = boton("", "tarjeta", function () { enviar(i); });
+      t.appendChild(dibujo({ d: d }));
+      cuadro.appendChild(t);
+    });
+    var oir = boton("🔊 Escuchar", "btn oir", function () { sonarArchivo(q.a, lang); });
+    sonarArchivo(q.a, lang);
+    return { nodos: [el("p", "sub", "Escucha y toca el dibujo."), oir, cuadro], actual: function () { return null; } };
+  }
+
+  function cabezaPalabra(q, lang) {
+    var oir = boton("🔊 Escuchar", "btn oir", function () { sonarArchivo(q.a, lang); });
+    sonarArchivo(q.a, lang);
+    return [dibujo({ d: q.d }), el("p", "sub", q.es), oir];
+  }
+
+  function vistaArma(q, lang, enviar) {
+    var fila = el("div", "letras"), banco = el("div", "letras"), casillas = [];
+    var ir = boton("Responder ✓", "btn primario", function () { enviar(actual()); });
+    ir.disabled = true;
+    if (q.pre) fila.appendChild(el("span", "fijo", q.pre));
+    q.forma.forEach(function (c) {
+      if (c) { fila.appendChild(el("span", "fijo", c === " " ? "  " : c)); return; }
+      var s = boton("", "casilla", function () { quitar(s); });
+      casillas.push(s);
+      fila.appendChild(s);
+    });
+    function actual() { return casillas.map(function (s) { return s.textContent; }).join(""); }
+    function refrescar() { ir.disabled = !casillas.every(function (s) { return s.ficha; }); }
+    function quitar(s) {
+      if (!s.ficha) return;
+      s.ficha.disabled = false; s.ficha = null; s.textContent = ""; s.classList.remove("llena");
+      refrescar();
+    }
+    function poner(f) {
+      var libre = casillas.filter(function (s) { return !s.ficha; })[0];
+      if (!libre || f.disabled) return;
+      libre.ficha = f; libre.textContent = f.textContent; libre.classList.add("llena"); f.disabled = true;
+      refrescar();
+    }
+    q.letras.forEach(function (c) {
+      var f = boton(c, "letra", function () { poner(f); });
+      banco.appendChild(f);
+    });
+    var acc = el("div", "acciones");
+    acc.appendChild(ir);
+    return { nodos: cabezaPalabra(q, lang).concat([el("p", "sub", "Ordena las letras."), fila, banco, acc]), actual: actual };
+  }
+
+  function vistaEscribe(q, lang, enviar) {
+    var fila = el("div", "escribir"), campo = el("input"), acc = el("div", "acciones");
+    if (q.pre) fila.appendChild(el("span", "fijo", q.pre));
+    campo.type = "text"; campo.autocomplete = "off"; campo.setAttribute("autocapitalize", "none"); campo.spellcheck = false;
+    campo.setAttribute("aria-label", "Escribe la palabra"); campo.placeholder = "escribe aquí";
+    fila.appendChild(campo);
+    function actual() { return campo.value; }
+    campo.addEventListener("keydown", function (e) { if (e.key === "Enter" && campo.value.trim()) enviar(actual()); });
+    var ir = boton("Responder ✓", "btn primario", function () { if (campo.value.trim()) enviar(actual()); });
+    acc.appendChild(ir);
+    if (lang === "fr") ["é", "è", "ê", "à", "ç", "ô"].forEach(function (c) {
+      acc.appendChild(boton(c, "btn", function () { campo.value += c; campo.focus(); }));
+    });
+    return { nodos: cabezaPalabra(q, lang).concat([el("p", "sub", "Escríbela."), fila, acc]), actual: actual, enfocar: campo };
+  }
+
+  function vistaFrases(q, lang, enviar) {
+    var linea = el("div", "linea"), banco = el("div", "letras"), punto = el("span", "fijo", q.fin);
+    var ir = boton("Responder ✓", "btn primario", function () { enviar(actual()); });
+    ir.disabled = true;
+    function fichas() { return Array.prototype.slice.call(linea.querySelectorAll(".ficha")); }
+    function actual() { return fichas().map(function (f) { return f.textContent; }); }
+    q.banco.forEach(function (palabra) {
+      var f = boton(palabra, "ficha", function () {
+        if (f.parentNode === banco) linea.insertBefore(f, punto); else banco.appendChild(f);
+        ir.disabled = fichas().length !== q.banco.length;
+      });
+      f.lang = lang;
+      banco.appendChild(f);
+    });
+    linea.appendChild(punto);
+    var oir = boton("🔊 Escuchar", "btn oir", function () { sonarArchivo(q.a, lang); });
+    sonarArchivo(q.a, lang);
+    var acc = el("div", "acciones");
+    acc.appendChild(ir);
+    return { nodos: [dibujo({ d: q.d }), el("p", "traduccion", q.es), oir, el("p", "sub", "Toca las palabras en orden."), linea, banco, acc], actual: actual };
+  }
+
+  var VISTAS = { une: vistaUne, escucha: vistaEscucha, arma: vistaArma, escribe: vistaEscribe, frases: vistaFrases };
+
+  function evaluacion(id) {
+    var zona = el("div", "zona-eval"), mio = turno;
+    app.appendChild(zona);
+    function aviso(texto, cls) { zona.innerHTML = ""; zona.appendChild(el("p", "mensaje " + (cls || ""), texto)); }
+    if (!sesion) {
+      aviso("Para hacer una evaluación primero entra con tu PIN.");
+      zona.appendChild(enlace("👤 Entrar con mi PIN", "#/entrar", "btn primario"));
+      return;
+    }
+    aviso("Cargando…");
+    api("GET", "/api/evaluacion?accion=lista", null, function (r) {
+      if (mio !== turno) return;
+      if (r.estado === 401) { guardarSesion(null); aviso("Tu sesión terminó. Entra otra vez."); zona.appendChild(enlace("👤 Entrar con mi PIN", "#/entrar", "btn primario")); return; }
+      var x = r.estado === 200 && (r.datos.retos || []).filter(function (y) { return y.id === id; })[0];
+      if (!x) { aviso(r.estado === 200 ? "No encuentro esa evaluación en tus grupos." : "No se pudo cargar. Revisa tu internet.", "mal"); return; }
+      intro(x, r.datos.preguntas);
+    });
+
+    function intro(x, total) {
+      var t = textoEval(x), caja = el("div", "final");
+      zona.innerHTML = "";
+      caja.appendChild(el("div", "fiesta", "📝"));
+      var h = el("b", "", x.titulo[x.idioma] + " · " + x.titulo.es);
+      h.lang = x.idioma;
+      caja.appendChild(h);
+      caja.appendChild(el("p", "sub", t.texto));
+      var reglas = el("ul", "reglas");
+      [total + " preguntas. Tienes 15 segundos en las de escuchar y unir, y 30 en las de escribir.",
+        "Solo hay un intento. Si se corta el internet, vuelve a entrar y sigues donde ibas.",
+        "El tiempo corre aunque salgas de la pantalla, y se anota cada vez que sales.",
+        "No te dice si acertaste: tu nota se ve cuando cierra la evaluación."].forEach(function (l) { reglas.appendChild(el("li", "", l)); });
+      caja.appendChild(reglas);
+      if (t.boton) {
+        var go = boton(t.boton.replace(" →", ""), "btn primario", function () { go.disabled = true; empezar(x); });
+        caja.appendChild(go);
+      } else caja.appendChild(enlace("← Volver", "#/" + (avance.idioma || "en"), "btn"));
+      zona.appendChild(caja);
+    }
+
+    function empezar(x) {
+      aviso("Preparando tus preguntas…");
+      api("POST", "/api/evaluacion?accion=empezar", { reto_id: x.id }, function (r) {
+        if (mio !== turno) return;
+        if (r.estado === 200) { salidasEval = 0; evalActiva = true; r.datos.terminado ? fin(r.datos) : preguntar(r.datos); }
+        else { aviso(r.datos.error || (r.estado === 0 ? "No hay conexión a internet." : "No se pudo empezar."), "mal"); zona.appendChild(enlace("← Volver", "#/" + (avance.idioma || "en"), "btn")); }
+      });
+    }
+
+    function preguntar(e) {
+      pararReloj();
+      zona.innerHTML = "";
+      var q = e.pregunta, lang = e.idioma, hecho = false, total = q.lim * 1000, vence = Date.now() + e.restante_ms;
+      var marca = el("p", "sub", "Pregunta " + (e.n + 1) + " de " + e.total);
+      var barraR = el("div", "reloj"), tira = el("i"), seg = el("span", "reloj-n");
+      barraR.appendChild(tira);
+      var vista = VISTAS[q.t](q, lang, enviar);
+      var pregunta = el("div", "pregunta");
+      vista.nodos.forEach(function (n) { pregunta.appendChild(n); });
+      [marca, barraR, seg, pregunta].forEach(function (n) { zona.appendChild(n); });
+      function pintar() {
+        var resta = Math.max(0, vence - Date.now());
+        tira.style.width = Math.min(100, (100 * resta) / total) + "%";
+        seg.textContent = Math.ceil(resta / 1000) + " s";
+        barraR.className = "reloj" + (resta < 5000 ? " poco" : "");
+        return resta;
+      }
+      function enviar(resp) {
+        if (hecho) return;
+        hecho = true;
+        pararReloj();
+        mandar(e, resp);
+      }
+      pintar();
+      reloj = setInterval(function () {
+        if (mio !== turno) { pararReloj(); return; }
+        if (pintar() <= 0) enviar(vista.actual());
+      }, 200);
+      if (vista.enfocar) vista.enfocar.focus({ preventScroll: true });
+    }
+
+    function mandar(e, resp) {
+      aviso("Guardando…");
+      (function intentar() {
+        api("POST", "/api/evaluacion?accion=responder", { intento_id: e.intento_id, n: e.n, respuesta: resp, salidas: salidasEval }, function (r) {
+          if (mio !== turno) return;
+          if (r.estado === 200) { r.datos.terminado ? fin(r.datos) : preguntar(r.datos); }
+          else if (r.estado === 401) { guardarSesion(null); aviso("Tu sesión terminó. Entra otra vez y sigue tu evaluación.", "mal"); zona.appendChild(enlace("👤 Entrar con mi PIN", "#/entrar", "btn primario")); }
+          else if (r.estado === 0 || r.estado === 429 || r.estado >= 500) { aviso("Sin conexión. Reintentando…", "mal"); setTimeout(function () { if (mio === turno) intentar(); }, 2000); }
+          else aviso(r.datos.error || "No se pudo guardar.", "mal");
+        });
+      })();
+    }
+
+    function fin(d) {
+      pararReloj();
+      evalActiva = false;
+      zona.innerHTML = "";
+      var caja = el("div", "final");
+      caja.appendChild(el("div", "fiesta", "📝✅"));
+      caja.appendChild(el("p", "mensaje bien", "¡Terminaste la evaluación!"));
+      if (d.visible) {
+        caja.appendChild(el("p", "nota-grande", d.nota + " / 100"));
+        caja.appendChild(el("p", "sub", d.aciertos + " de " + d.total + " bien"));
+        if (!d.cuenta) caja.appendChild(el("p", "nota", "Fuera de tiempo: todavía no cuenta. Tu maestro decide si la aprueba."));
+      } else caja.appendChild(el("p", "sub", "Tu nota se verá cuando cierre la evaluación (" + cuando(d.cierra) + ")."));
+      caja.appendChild(enlace("Volver →", "#/" + (avance.idioma || "en"), "btn primario"));
+      zona.appendChild(caja);
+    }
+  }
+
   var JUEGOS = { descubre: descubre, une: une, escucha: escucha, arma: arma, escribe: escribe, frases: frases };
 
   // ---------------------------------------------------------------- direcciones
   function mostrar() {
     turno++;
+    pararReloj();
+    evalActiva = false;
     if (voz) voz.pause();
     Array.prototype.forEach.call(document.querySelectorAll(".fantasma"), function (f) { f.remove(); });
     app.innerHTML = "";
@@ -885,6 +1149,10 @@
     var paso = PASOS.filter(function (p) { return p.id === ruta[2]; })[0];
     medida = tema && paso ? { inicio: Date.now(), salidas: 0 } : null; // el reloj corre mientras se juega un paso
     if (ruta[0] === "entrar") entrada();
+    else if (ruta[0] === "eval" && ruta[1]) {
+      cabecera("📝 Evaluación", "Un solo intento. El tiempo lo mide el servidor.", "#/" + (avance.idioma || "en"), "Temas");
+      evaluacion(ruta[1]);
+    }
     else if (!tema) inicio(lang);
     else if (ruta[2] === "mision" && tema.mision) {
       cabecera("🎯 " + tema.mision.titulo, tema.titulo[lang] + " · " + tema.titulo.es, "#/" + lang + "/" + tema.id, "Pasos");
