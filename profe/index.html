@@ -8,12 +8,16 @@
 <link rel="stylesheet" href="/profe/panel.css">
 </head>
 <body>
-<header>
-  <h1>Panel del maestro</h1>
-  <p class="sub">Practica · Centro Educativo Salomé Ureña</p>
+<header class="cabecera">
+  <div class="marca">
+    <h1>Panel del maestro</h1>
+    <p class="sub">Practica · Centro Educativo Salomé Ureña</p>
+  </div>
+  <div id="barra-superior"></div>
   <button id="salir" type="button" hidden>Cerrar sesión</button>
 </header>
 <main id="panel"><noscript>Esta página necesita JavaScript.</noscript></main>
+<div id="avisos" aria-live="polite"></div>
 <script src="/practica/data.js"></script>
 <script src="/profe/panel.js"></script>
 </body>

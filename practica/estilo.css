@@ -163,4 +163,18 @@ body.jugando main{gap:10px}
 .btn.opcion{font-family:"Kalam",cursive;font-size:1.4rem;padding:14px 10px;border-radius:18px;background:var(--slate-2);overflow-wrap:anywhere}
 .reglas{margin:0;padding-left:1.2em;text-align:left;color:var(--chalk-dim);font-size:.95rem;display:flex;flex-direction:column;gap:4px}
 .nota-grande{margin:0;font-family:"Kalam",cursive;font-weight:700;font-size:3.2rem;line-height:1.1;color:var(--yellow)}
+.resumen-eval{width:100%;display:flex;flex-direction:column;gap:12px;margin:4px 0}
+.datos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.dato{background:#00000030;border-radius:14px;padding:10px 6px;display:flex;flex-direction:column;gap:2px}
+.dato b{font-family:"Kalam",cursive;font-size:1.5rem;line-height:1.1}
+.dato small{color:var(--chalk-dim);font-size:.75rem}
+.tipos{display:flex;flex-direction:column;gap:6px;text-align:left}
+.tipo-fila{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#00000020;border-radius:12px;padding:6px 12px}
+.tipo-nombre{font-weight:600;font-size:.92rem}
+.puntos{display:flex;gap:6px}
+.punto{font-style:normal;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.95rem;border:2px solid var(--line-soft)}
+.punto.hecha{border-color:var(--sky);color:var(--sky)}
+.punto.vacia{border-color:var(--line-soft);color:var(--chalk-faint)}
+.punto.bien{background:var(--mint);border-color:var(--mint);color:var(--slate-1)}
+.punto.mal{background:var(--coral);border-color:var(--coral);color:var(--slate-1)}
 @media (prefers-reduced-motion:reduce){ *{animation:none!important;transition:none!important} }

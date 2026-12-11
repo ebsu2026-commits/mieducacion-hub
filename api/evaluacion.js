@@ -95,10 +95,27 @@ async function alDia(i) {
   return i;
 }
 
+// Resumen de un intento terminado. Mientras la evaluación sigue abierta NO dice qué respuestas fueron buenas (para que no
+// se pasen respuestas por WhatsApp): solo cuántas contestó, cuánto tardó y cuántas veces salió de la pantalla.
+// Al cierre se añade, pregunta por pregunta, si acertó.
+function sinContestar(dada) { return dada === null || dada === undefined || dada === "" || (Array.isArray(dada) && !dada.length); }
+function resumen(i, visible) {
+  const resp = i.respuestas || [];
+  const preguntas = resp.map((x, k) => {
+    const f = { t: i.preguntas[k].t, respondida: !sinContestar(x.dada), seg: x.seg };
+    if (visible) f.ok = !!x.ok;
+    return f;
+  });
+  return {
+    total: i.total, respondidas: preguntas.filter((f) => f.respondida).length, segundos: Math.round(resp.reduce((n, x) => n + (x.seg || 0), 0)),
+    salidas: i.salidas, preguntas,
+  };
+}
+
 function estadoDe(i) {
   if (i.terminado) {
     const cerrada = new Date(i.ahora) >= new Date(i.cierra);
-    const salida = { terminado: true, fuera_de_tiempo: i.fuera_de_tiempo, cierra: i.cierra, total: i.total, visible: cerrada };
+    const salida = { terminado: true, fuera_de_tiempo: i.fuera_de_tiempo, cierra: i.cierra, total: i.total, visible: cerrada, resumen: resumen(i, cerrada) };
     if (cerrada) { salida.nota = i.nota; salida.aciertos = i.aciertos; salida.cuenta = i.cuenta; }
     return salida;
   }

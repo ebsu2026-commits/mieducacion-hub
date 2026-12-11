@@ -887,8 +887,8 @@
     var m = r.mio;
     if (r.estado === "proxima") return { texto: "Abre: " + cuando(r.abre), boton: null };
     if (m.estado === "hecho") {
-      if (r.estado === "abierta") return { texto: "✅ Hecha. Tu nota se verá al cierre (" + cuando(r.cierra) + ").", boton: null };
-      return { texto: "Nota: " + m.nota + " / 100 (" + m.aciertos + " de " + m.total + ")" + (m.cuenta ? "" : " · fuera de tiempo: todavía no cuenta"), boton: null, nota: true };
+      if (r.estado === "abierta") return { texto: "✅ Hecha. Tu nota se verá al cierre (" + cuando(r.cierra) + ").", boton: "Ver resumen →" };
+      return { texto: "Nota: " + m.nota + " / 100 (" + m.aciertos + " de " + m.total + ")" + (m.cuenta ? "" : " · fuera de tiempo: todavía no cuenta"), boton: "Ver resumen →", nota: true };
     }
     if (m.estado === "en_curso") return { texto: "Quedó a medias. Cierra: " + cuando(r.cierra), boton: "Continuar →" };
     if (r.estado === "abierta") return { texto: "Abierta hasta: " + cuando(r.cierra), boton: "Empezar →" };
@@ -1037,7 +1037,8 @@
       if (r.estado === 401) { guardarSesion(null); aviso("Tu sesión terminó. Entra otra vez."); zona.appendChild(enlace("👤 Entrar con mi PIN", "#/entrar", "btn primario")); return; }
       var x = r.estado === 200 && (r.datos.retos || []).filter(function (y) { return y.id === id; })[0];
       if (!x) { aviso(r.estado === 200 ? "No encuentro esa evaluación en tus grupos." : "No se pudo cargar. Revisa tu internet.", "mal"); return; }
-      intro(x, r.datos.preguntas);
+      if (x.mio.estado === "hecho") empezar(x);   // ya la hizo: el servidor devuelve el intento terminado y se muestra el resumen
+      else intro(x, r.datos.preguntas);
     });
 
     function intro(x, total) {
@@ -1119,7 +1120,7 @@
       pararReloj();
       evalActiva = false;
       zona.innerHTML = "";
-      var caja = el("div", "final");
+      var caja = el("div", "final"), r = d.resumen;
       caja.appendChild(el("div", "fiesta", "📝✅"));
       caja.appendChild(el("p", "mensaje bien", "¡Terminaste la evaluación!"));
       if (d.visible) {
@@ -1127,9 +1128,45 @@
         caja.appendChild(el("p", "sub", d.aciertos + " de " + d.total + " bien"));
         if (!d.cuenta) caja.appendChild(el("p", "nota", "Fuera de tiempo: todavía no cuenta. Tu maestro decide si la aprueba."));
       } else caja.appendChild(el("p", "sub", "Tu nota se verá cuando cierre la evaluación (" + cuando(d.cierra) + ")."));
+      if (r) caja.appendChild(resumenEval(r, d.visible));
       caja.appendChild(enlace("Volver →", "#/" + (avance.idioma || "en"), "btn primario"));
       zona.appendChild(caja);
     }
+  }
+
+  var NOMBRE_TIPO = { une: ["🧲", "Unir"], escucha: ["🎧", "Escuchar"], arma: ["🔤", "Armar"], escribe: ["✍️", "Escribir"], frases: ["💬", "Frases"] };
+  function minseg(seg) { return Math.floor(seg / 60) + ":" + ("0" + (seg % 60)).slice(-2); }
+  // Resumen del intento. Con la evaluación abierta solo dice si contestó cada pregunta; al cierre, si acertó.
+  function resumenEval(r, visible) {
+    var caja = el("div", "resumen-eval"), datos = el("div", "datos");
+    [["Contestadas", r.respondidas + " de " + r.total], ["Tiempo", minseg(r.segundos)], ["Saliste", r.salidas + (r.salidas === 1 ? " vez" : " veces")]].forEach(function (x) {
+      var d = el("div", "dato");
+      d.appendChild(el("b", "", x[1]));
+      d.appendChild(el("small", "", x[0]));
+      datos.appendChild(d);
+    });
+    caja.appendChild(datos);
+    var tipos = el("div", "tipos");
+    Object.keys(NOMBRE_TIPO).forEach(function (t) {
+      var delTipo = r.preguntas.filter(function (p) { return p.t === t; });
+      if (!delTipo.length) return;
+      var fila = el("div", "tipo-fila");
+      fila.appendChild(el("span", "tipo-nombre", NOMBRE_TIPO[t][0] + " " + NOMBRE_TIPO[t][1]));
+      var puntos = el("span", "puntos");
+      delTipo.forEach(function (p) {
+        var clase = visible ? (p.ok ? "bien" : "mal") : (p.respondida ? "hecha" : "vacia");
+        var punto = el("i", "punto " + clase, visible ? (p.ok ? "✓" : "✗") : (p.respondida ? "●" : "○"));
+        punto.title = p.seg + " s";
+        punto.setAttribute("aria-label", (visible ? (p.ok ? "bien" : "mal") : (p.respondida ? "contestada" : "sin contestar")) + ", " + p.seg + " segundos");
+        puntos.appendChild(punto);
+      });
+      fila.appendChild(puntos);
+      tipos.appendChild(fila);
+    });
+    caja.appendChild(tipos);
+    if (!visible) caja.appendChild(el("p", "nota", "Aún no se dice qué estuvo bien. Lo verás aquí cuando cierre la evaluación."));
+    else if (r.salidas) caja.appendChild(el("p", "nota", "Tu maestro ve cuántas veces saliste de la pantalla."));
+    return caja;
   }
 
   var JUEGOS = { descubre: descubre, une: une, escucha: escucha, arma: arma, escribe: escribe, frases: frases };
