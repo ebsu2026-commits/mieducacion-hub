@@ -167,6 +167,125 @@
     return b;
   }
 
+  // ---------------------------------------------------------------- cuenta del estudiante (opcional)
+  // Con la sesión iniciada, cada paso terminado también se envía al servidor y el maestro ve las estrellas.
+  // Sin sesión o sin internet, Practica funciona igual: el avance siempre se guarda en este aparato.
+  var CLAVE_SESION = "mie-practica-sesion", CLAVE_COLA = "mie-practica-pendientes";
+  var sesion = null;
+  var medida = null; // paso en curso: cuándo empezó y cuántas veces salió de la pantalla
+  var vaciando = false;
+  try { sesion = JSON.parse(localStorage.getItem(CLAVE_SESION)); } catch (e) { sesion = null; }
+  if (!sesion || !sesion.token) sesion = null;
+
+  function leerCola() { try { return JSON.parse(localStorage.getItem(CLAVE_COLA)) || []; } catch (e) { return []; } }
+  function guardarCola(c) { try { localStorage.setItem(CLAVE_COLA, JSON.stringify(c.slice(-30))); } catch (e) { /* sin almacenamiento */ } }
+  // Al cambiar de sesión se vacía la cola: lo pendiente de un estudiante nunca se envía con la sesión de otro.
+  function guardarSesion(s) {
+    sesion = s;
+    guardarCola([]);
+    try { if (s) localStorage.setItem(CLAVE_SESION, JSON.stringify(s)); else localStorage.removeItem(CLAVE_SESION); } catch (e) { /* sin almacenamiento */ }
+  }
+
+  // Llama al servidor y siempre responde a fn({ estado, datos }); estado 0 = no hubo conexión.
+  function api(metodo, ruta, cuerpo, fn) {
+    if (!window.fetch) { fn({ estado: 0, datos: {} }); return; }
+    var opciones = { method: metodo, headers: { "Content-Type": "application/json" } };
+    if (sesion) opciones.headers.Authorization = "Bearer " + sesion.token;
+    if (cuerpo) opciones.body = JSON.stringify(cuerpo);
+    fetch(ruta, opciones).then(function (r) {
+      return r.json().then(function (d) { return d; }, function () { return {}; }).then(function (d) { fn({ estado: r.status, datos: d }); });
+    }, function () { fn({ estado: 0, datos: {} }); });
+  }
+
+  function enviarIntento(it, fn) {
+    api("POST", "/api/intento", {
+      idioma: it.idioma, tema: it.tema, modo: it.modo, estrellas: it.estrellas, segundos: it.segundos, salidas: it.salidas,
+      hace: Math.round((Date.now() - it.fin) / 1000), // si esperó sin internet, el servidor lo fecha cuando realmente terminó
+    }, fn);
+  }
+
+  // Reenvía, de uno en uno, los pasos que se terminaron sin conexión.
+  function vaciarCola() {
+    var cola = leerCola();
+    if (!sesion || !cola.length || vaciando) return;
+    vaciando = true;
+    enviarIntento(cola[0], function (r) {
+      vaciando = false;
+      if (r.estado === 0 || r.estado === 429 || r.estado >= 500) return; // sigue sin poder: queda para después
+      guardarCola(leerCola().slice(1)); // 200 o 400: ya se envió o ya no sirve
+      if (r.estado === 401) { guardarSesion(null); return; }
+      vaciarCola();
+    });
+  }
+
+  // Avisa a fn cómo quedó: "ok", "sin_grupo", "sin_conexion", "sesion" (hay que volver a entrar) o "error".
+  function registrar(lang, tema, paso, n, fn) {
+    if (!sesion) return;
+    var it = {
+      idioma: lang, tema: tema, modo: paso, estrellas: n, fin: Date.now(),
+      segundos: medida ? Math.round((Date.now() - medida.inicio) / 1000) : 0, salidas: medida ? medida.salidas : 0,
+    };
+    enviarIntento(it, function (r) {
+      if (r.estado === 200) { fn(r.datos.contado ? "ok" : "sin_grupo"); vaciarCola(); }
+      else if (r.estado === 401) { guardarSesion(null); fn("sesion"); }
+      else if (r.estado === 400) fn("error");
+      else { guardarCola(leerCola().concat([it])); fn("sin_conexion"); }
+    });
+  }
+  document.addEventListener("visibilitychange", function () { if (document.hidden && medida) medida.salidas++; });
+
+  function barraCuenta() {
+    var c = el("div", "cuenta");
+    if (sesion) {
+      var curso = sesion.grupos && sesion.grupos[0] ? sesion.grupos[0].curso : "";
+      c.appendChild(el("span", "", "👤 " + sesion.nombre + (curso ? " · " + curso : "")));
+      c.appendChild(boton("Salir", "", function () { guardarSesion(null); mostrar(); }));
+    } else {
+      c.appendChild(enlace("👤 Entrar con mi PIN", "#/entrar", "entrar"));
+    }
+    return c;
+  }
+
+  function entrada() {
+    var lang = avance.idioma || "en";
+    cabecera("👤 Entrar con mi PIN", "Tu maestro te dio una tarjeta con tu código, tu número y tu PIN.", "#/" + lang, "Temas");
+    var f = el("form", "formulario"), aviso = el("p", "mensaje"), campos = {};
+    function campo(id, rotulo, atributos) {
+      var l = el("label", "", rotulo), i = el("input");
+      i.id = id;
+      Object.keys(atributos).forEach(function (k) { i.setAttribute(k, atributos[k]); });
+      l.appendChild(i);
+      f.appendChild(l);
+      campos[id] = i;
+    }
+    campo("codigo", "Código de tu grupo", { maxlength: "6", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", placeholder: "ABC123" });
+    campo("numero", "Tu número de lista", { maxlength: "3", inputmode: "numeric", pattern: "[0-9]*", autocomplete: "off" });
+    campo("pin", "Tu PIN de 4 números", { type: "password", maxlength: "4", inputmode: "numeric", pattern: "[0-9]*", autocomplete: "off" });
+    var enviar = el("button", "btn primario", "Entrar");
+    enviar.type = "submit";
+    f.appendChild(enviar);
+    f.appendChild(aviso);
+    f.appendChild(el("p", "nota", "Tu maestro podrá ver tus estrellas y cuánto practicas. No escribas datos personales."));
+    f.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      enviar.disabled = true;
+      aviso.className = "mensaje";
+      aviso.textContent = "Entrando…";
+      api("POST", "/api/entrar", { codigo: campos.codigo.value, numero: campos.numero.value, pin: campos.pin.value }, function (r) {
+        enviar.disabled = false;
+        if (r.estado === 200) {
+          guardarSesion({ token: r.datos.token, nombre: r.datos.nombre, grupos: r.datos.grupos });
+          location.hash = "#/" + lang;
+        } else {
+          aviso.className = "mensaje mal";
+          aviso.textContent = r.datos.error || (r.estado === 0 ? "No hay conexión a internet." : "No se pudo entrar. Intenta de nuevo.");
+          campos.pin.value = "";
+        }
+      });
+    });
+    app.appendChild(f);
+  }
+
   // ---------------------------------------------------------------- pantallas de menú
   function cabecera(titulo, sub, atras, textoAtras) {
     var nodos = [], c = el("div", "crumb");
@@ -180,6 +299,7 @@
 
   function inicio(lang) {
     cabecera("Practica " + IDIOMAS[lang].toLowerCase(), "Escoge un tema. Gana estrellas en cada paso.");
+    app.appendChild(barraCuenta());
     var sel = el("div", "idiomas");
     ["en", "fr"].forEach(function (l) {
       sel.appendChild(boton(l === "en" ? "English" : "Français", l === lang ? "on" : "", function () { avance.idioma = l; guardar(); location.hash = "#/" + l; }));
@@ -242,6 +362,19 @@
     caja.appendChild(el("div", "fiesta", n === 3 ? "🎉🏆🎉" : "👏"));
     caja.appendChild(estrellas(n));
     caja.appendChild(el("p", "mensaje bien", n === 3 ? "¡Perfecto!" : n === 2 ? "¡Muy bien! Puedes llegar a 3 estrellas." : "¡Lo lograste! Practica otra vez para mejorar."));
+    if (sesion) {
+      var guardado = el("p", "guardado", "Guardando para tu maestro…");
+      caja.appendChild(guardado);
+      registrar(lang, tema.id, paso.id, n, function (estado) {
+        guardado.textContent = {
+          ok: "✅ Guardado para tu maestro",
+          sin_grupo: "ℹ️ No estás en un grupo de " + IDIOMAS[lang] + ": se guardó solo en este aparato.",
+          sin_conexion: "📴 Sin internet: se enviará cuando te conectes.",
+          sesion: "Tu sesión terminó. Entra otra vez para que cuente.",
+          error: "No se pudo guardar para tu maestro.",
+        }[estado];
+      });
+    }
     var acciones = el("div", "acciones"), i = PASOS.indexOf(paso), sig = PASOS[i + 1];
     acciones.appendChild(sig ? enlace("Siguiente: " + sig.nombre + " →", "#/" + lang + "/" + tema.id + "/" + sig.id, "btn primario") : enlace("Elegir otro tema →", "#/" + lang, "btn primario"));
     acciones.appendChild(boton("↺ Repetir", "btn", mostrar));
@@ -750,7 +883,9 @@
     var lang = IDIOMAS[ruta[0]] ? ruta[0] : avance.idioma || "en";
     var tema = TEMAS.filter(function (t) { return t.id === ruta[1]; })[0];
     var paso = PASOS.filter(function (p) { return p.id === ruta[2]; })[0];
-    if (!tema) inicio(lang);
+    medida = tema && paso ? { inicio: Date.now(), salidas: 0 } : null; // el reloj corre mientras se juega un paso
+    if (ruta[0] === "entrar") entrada();
+    else if (!tema) inicio(lang);
     else if (ruta[2] === "mision" && tema.mision) {
       cabecera("🎯 " + tema.mision.titulo, tema.titulo[lang] + " · " + tema.titulo.es, "#/" + lang + "/" + tema.id, "Pasos");
       mision(lang, tema);
@@ -763,4 +898,12 @@
   }
   window.addEventListener("hashchange", mostrar);
   mostrar();
+
+  // Si hay sesión guardada, se comprueba que siga siendo válida (por ejemplo, que no lo hayan dado de baja) y se reenvía lo pendiente.
+  if (sesion) {
+    api("GET", "/api/yo", null, function (r) {
+      if (r.estado === 401) { guardarSesion(null); if (location.hash.split("/").length < 4) mostrar(); }
+      else if (r.estado === 200) vaciarCola();
+    });
+  }
 })();

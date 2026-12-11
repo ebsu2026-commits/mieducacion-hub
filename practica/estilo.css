@@ -72,6 +72,17 @@ h1{margin:0;font-family:"Kalam",cursive;font-size:clamp(1.8rem,7vw,2.8rem);line-
 .btn.oir{font-size:1.5rem;padding:10px 28px;background:var(--sky);border-color:var(--sky);color:var(--slate-1)}
 .mensaje{margin:0;min-height:1.6em;text-align:center;font-weight:700;font-size:1.1rem}
 .mensaje.bien{color:var(--mint)} .mensaje.mal{color:var(--coral)}
+/* cuenta del estudiante: entrada con PIN (los campos van a 16px o más para que el celular no haga zoom) */
+.cuenta{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;font-size:.9rem;color:var(--chalk-dim)}
+.cuenta button,.cuenta a.entrar{background:transparent;border:1.5px dashed var(--line-soft);border-radius:999px;padding:6px 14px;color:var(--chalk-dim);text-decoration:none;font-weight:600;font-size:.85rem}
+.formulario{display:flex;flex-direction:column;gap:14px;max-width:340px;width:100%;margin:0 auto}
+.formulario label{display:flex;flex-direction:column;gap:6px;font-weight:700;color:var(--chalk-dim)}
+.formulario input{background:#00000030;border:2.5px solid var(--line);border-radius:12px;padding:12px 14px;font-size:1.3rem;text-align:center;letter-spacing:.08em;color:var(--chalk);width:100%}
+.formulario input:focus{outline:none;border-color:var(--yellow)}
+.formulario #codigo{text-transform:uppercase}
+.formulario .btn{align-self:center}
+.nota{margin:0;font-size:.8rem;color:var(--chalk-faint);text-align:center}
+.guardado{margin:0;font-size:.9rem;color:var(--chalk-dim)}
 
 .pregunta{display:flex;flex-direction:column;align-items:center;gap:10px}
 .pregunta .dibujo{font-size:5.5rem;min-height:6rem}

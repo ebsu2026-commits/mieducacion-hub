@@ -1,0 +1,11 @@
+{
+  "name": "mieducacion-hub",
+  "private": true,
+  "description": "Sitio mieducacion.es: paginas estaticas y funciones /api de Practica (cuentas y scores)",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2"
+  }
+}
